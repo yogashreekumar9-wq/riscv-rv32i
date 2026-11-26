@@ -8,7 +8,8 @@ module regfile (
     input  wire [4:0]  rd,
     input  wire [31:0] wd,
     output wire [31:0] rd1,
-    output wire [31:0] rd2
+    output wire [31:0] rd2,
+    output wire [31:0] a0       // x10, for the FPGA pass/fail LEDs
 );
     reg [31:0] regs [0:31];
 
@@ -20,6 +21,7 @@ module regfile (
 
     assign rd1 = (rs1 == 5'd0) ? 32'b0 : regs[rs1];
     assign rd2 = (rs2 == 5'd0) ? 32'b0 : regs[rs2];
+    assign a0  = regs[10];
 
     always @(posedge clk) begin
         if (we && rd != 5'd0)

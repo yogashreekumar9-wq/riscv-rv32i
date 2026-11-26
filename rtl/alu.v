@@ -1,6 +1,8 @@
 `include "riscv_defs.vh"
 
-module alu (
+module alu #(
+    parameter ENABLE_MUL = 1    // 0: no multiplier hardware at all
+) (
     input  wire [31:0] a,
     input  wire [31:0] b,
     input  wire [3:0]  op,
@@ -18,6 +20,7 @@ module alu (
             `ALU_SRA:  result = $signed(a) >>> b[4:0];
             `ALU_OR:   result = a | b;
             `ALU_AND:  result = a & b;
+            `ALU_MUL:  result = ENABLE_MUL ? a * b : 32'b0;  // low 32 bits
             default:   result = 32'b0;
         endcase
     end

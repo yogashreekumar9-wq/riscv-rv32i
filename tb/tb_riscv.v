@@ -8,6 +8,11 @@
 //   +max_cycles=<n>    timeout, default 100000
 //   +trace             print every retired instruction
 //   +vcd               dump waves to build/wave.vcd
+//
+// Kernel timing: a program stores 1 to the mailbox address 0xFFC just
+// before the code it wants timed and 2 just after. The testbench prints the
+// number of cycles between the two stores (like toggling a GPIO pin and
+// measuring it with an oscilloscope on real hardware).
 module tb_riscv;
     reg clk = 1'b0;
     reg rst = 1'b1;
@@ -23,6 +28,8 @@ module tb_riscv;
     always #5 clk = ~clk;
 
     integer cycles = 0;
+    integer t_start = -1, t_end = -1;
+    integer sa_stalls = 0;           // cycles spent waiting for the array
     integer max_cycles;
     reg     trace;
     reg [1023:0] prog;
@@ -60,10 +67,20 @@ module tb_riscv;
                 $write("\n");
             end
 
+            if (dut.dmem_be != 0 && dut.dmem_addr == 32'h0000_0FFC) begin
+                if (dut.dmem_wdata == 1) t_start = cycles;
+                if (dut.dmem_wdata == 2) t_end   = cycles;
+            end
+            if (dut.u_core.sa_stall)
+                sa_stalls = sa_stalls + 1;
+
             if (illegal) begin
                 $display("FAIL  illegal instruction %08h at pc=%08h", instr, pc);
                 $finish(0);
             end else if (halt) begin
+                if (t_start >= 0 && t_end >= 0)
+                    $display("KERNEL %0d cycles  (sa stalls %0d)",
+                             t_end - t_start, sa_stalls);
                 if (a0 == 0)
                     $display("PASS  (%0d cycles)", cycles);
                 else

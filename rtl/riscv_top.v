@@ -22,7 +22,8 @@ module riscv_top #(
         .dmem_be    (dmem_be),
         .dmem_rdata (dmem_rdata),
         .halt       (halt),
-        .illegal    (illegal)
+        .illegal    (illegal),
+        .dbg_a0     ()
     );
 
     imem #(.WORDS(IMEM_WORDS)) u_imem (

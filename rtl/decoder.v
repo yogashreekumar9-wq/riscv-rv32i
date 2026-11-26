@@ -1,7 +1,14 @@
 `include "riscv_defs.vh"
 
 // Main control: opcode/funct3/funct7 -> datapath control signals.
-module decoder (
+//
+// Optional extensions (parameters, so the plain core can still be built):
+//   ENABLE_MUL : MUL rd, rs1, rs2 from the M extension (baseline for benchmarks)
+//   ENABLE_SA  : sa.* custom-0 instructions for the systolic array
+module decoder #(
+    parameter ENABLE_MUL = 1,
+    parameter ENABLE_SA  = 1
+) (
     input  wire [31:0] instr,
     output reg         reg_write,
     output reg  [1:0]  alu_src_a,   // `A_RS1 / `A_PC / `A_ZERO
@@ -14,6 +21,7 @@ module decoder (
     output reg         jal,
     output reg         jalr,
     output reg         halt,        // ECALL / EBREAK
+    output reg         sa_inst,     // this is an sa.* instruction
     output reg         illegal
 );
     wire [6:0] opcode = instr[6:0];
@@ -32,6 +40,7 @@ module decoder (
         jal       = 1'b0;
         jalr      = 1'b0;
         halt      = 1'b0;
+        sa_inst   = 1'b0;
         illegal   = 1'b0;
 
         case (opcode)
@@ -86,10 +95,22 @@ module decoder (
             end
             `OP_REG: begin
                 reg_write = 1'b1;
-                alu_op    = {funct7[5], funct3};
+                if (ENABLE_MUL && funct7 == 7'b0000001 && funct3 == 3'b000)
+                    alu_op = `ALU_MUL;               // mul rd, rs1, rs2
+                else
+                    alu_op = {funct7[5], funct3};
                 illegal   = !((funct7 == 7'b0000000) ||
                               (funct7 == 7'b0100000 &&
-                               (funct3 == 3'b000 || funct3 == 3'b101)));
+                               (funct3 == 3'b000 || funct3 == 3'b101)) ||
+                              (ENABLE_MUL && funct7 == 7'b0000001 &&
+                               funct3 == 3'b000));
+            end
+            `OP_CUSTOM0: begin
+                // Systolic array. Only sa.rd writes a register.
+                sa_inst   = 1'b1;
+                reg_write = (funct3 == `SA_RD);
+                wb_sel    = `WB_SA;
+                illegal   = !ENABLE_SA || (funct3 > `SA_RD);
             end
             `OP_FENCE: begin
                 // Single-cycle, in-order, no caches: FENCE is a no-op.
@@ -110,6 +131,7 @@ module decoder (
             branch    = 1'b0;
             jal       = 1'b0;
             jalr      = 1'b0;
+            sa_inst   = 1'b0;
         end
     end
 endmodule

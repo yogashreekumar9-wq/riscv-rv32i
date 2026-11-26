@@ -6,6 +6,14 @@ Supports all RV32I instructions, labels, '#' comments and common pseudo-ops
 (nop, li, mv, not, neg, seqz, snez, j, jr, ret, call, beqz, bnez, bltz,
 bgez, blez, bgtz, bgt, ble, bgtu, bleu).
 
+Extensions:
+  mul rd, rs1, rs2          M-extension multiply (low 32 bits)
+  sa.wa rs1, row            systolic array: load row of A    (custom-0, funct3=0)
+  sa.wb rs1, col            systolic array: load column of B (custom-0, funct3=1)
+  sa.run                    systolic array: C  = A x B       (custom-0, funct3=2)
+  sa.acc                    systolic array: C += A x B       (custom-0, funct3=3)
+  sa.rd rd, n               systolic array: rd = C[n]        (custom-0, funct3=4)
+
 Usage: asm.py input.S -o output.hex [-l]   (-l prints a listing)
 """
 import argparse
@@ -26,6 +34,7 @@ SHIFT_I = {"slli": (0x00, 1), "srli": (0x00, 5), "srai": (0x20, 5)}
 LOADS = {"lb": 0, "lh": 1, "lw": 2, "lbu": 4, "lhu": 5}
 STORES = {"sb": 0, "sh": 1, "sw": 2}
 BRANCHES = {"beq": 0, "bne": 1, "blt": 4, "bge": 5, "bltu": 6, "bgeu": 7}
+CUSTOM0 = 0x0B                      # opcode reserved for custom extensions
 
 MEM_RE = re.compile(r"^(.*)\(\s*(\w+)\s*\)$")
 
@@ -218,6 +227,23 @@ def encode(mn, ops, pc, labels):
     if mn == "auipc":
         nargs(ops, 2, mn)
         return enc_u(num(ops[1]), reg(ops[0]), 0x17)
+    if mn == "mul":
+        nargs(ops, 3, mn)
+        return enc_r(0x01, reg(ops[2]), reg(ops[1]), 0, reg(ops[0]), 0x33)
+    # Systolic array. Like slli, the 5-bit rs2 field carries an immediate.
+    if mn in ("sa.wa", "sa.wb"):
+        nargs(ops, 2, mn)
+        n = num(ops[1])
+        check_range(n, 0, 3, "row/column index")
+        return enc_r(0, n, reg(ops[0]), 0 if mn == "sa.wa" else 1, 0, CUSTOM0)
+    if mn in ("sa.run", "sa.acc"):
+        nargs(ops, 0, mn)
+        return enc_r(0, 0, 0, 2 if mn == "sa.run" else 3, 0, CUSTOM0)
+    if mn == "sa.rd":
+        nargs(ops, 2, mn)
+        n = num(ops[1])
+        check_range(n, 0, 15, "C index")
+        return enc_r(0, n, 0, 4, reg(ops[0]), CUSTOM0)
     if mn == "fence":
         return 0x0FF0000F
     if mn == "ecall":
